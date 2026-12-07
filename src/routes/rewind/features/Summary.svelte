@@ -5,6 +5,8 @@
   import { formatArtists, showAsNumber } from "$lib/utility/format";
   import JellyfinRewindLogo from "$lib/components/JellyfinRewindLogo.svelte";
   import { loadImage } from "$lib/utility/jellyfin-helper";
+  import ShareIcon from "$lib/components/icons/ShareIcon.svelte";
+  import { renderShareCard, shareOrDownload } from "$lib/utility/shareCard";
 
   const {
     informationSource,
@@ -20,13 +22,108 @@
     fadeToNextTrack(topTrackByDuration);
   }
 
+  // --- share card ---
+  // The PNG is rendered ahead of time so the click handler can call
+  // navigator.share() synchronously (Safari drops the user gesture otherwise).
+  let shareFile: File | null = null;
+  let renderTimer: ReturnType<typeof setTimeout> | undefined;
+  let renderSeq = 0;
+  let shareStatus = $state<"" | "working" | "downloaded" | "error">("");
+
+  function shareCardData() {
+    const report = $rewindReport.jellyfinRewindReport;
+    const track = report.tracks?.[rankingMetric][informationSource]?.[0];
+    const artist = report.artists?.[rankingMetric][informationSource]?.[0];
+    const g = report.generalStats;
+    return {
+      userName: report?.user?.name ?? "My",
+      year: report?.year ?? new Date().getFullYear(),
+      minutes: showAsNumber(
+        g.totalPlaybackDurationMinutes[informationSource].toFixed(0),
+      ),
+      topTrack: track
+        ? {
+          name: track.name,
+          artists: formatArtists(
+            track.artistsBaseInfo?.map((x: { name: string }) => x.name),
+          ),
+          image: document.querySelector<HTMLImageElement>(
+            `#summary-top-track-image`,
+          ),
+        }
+        : undefined,
+      topArtist: artist
+        ? {
+          name: artist.name,
+          image: document.querySelector<HTMLImageElement>(
+            `#summary-top-artist-image`,
+          ),
+        }
+        : undefined,
+      daysListened: extraFeatures().totalMusicDays
+        ? showAsNumber(g.totalMusicDays)
+        : undefined,
+      uniqueTracks: showAsNumber(g.uniqueTracksPlayed),
+      uniqueArtists: showAsNumber(g.uniqueArtistsPlayed),
+      uniqueAlbums: showAsNumber(g.uniqueAlbumsPlayed),
+    };
+  }
+
+  async function prepareShareFile(): Promise<File | null> {
+    const seq = ++renderSeq;
+    try {
+      const data = shareCardData();
+      const blob = await renderShareCard(data);
+      const file = new File(
+        [blob],
+        `jellyfin-rewind-${data.year}.png`,
+        { type: "image/png" },
+      );
+      if (seq === renderSeq) shareFile = file;
+      return file;
+    } catch (err) {
+      console.error(`Could not render share card:`, err);
+      return null;
+    }
+  }
+
+  function scheduleShareRender() {
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(prepareShareFile, 300);
+  }
+
+  async function onShareClick(event: Event) {
+    // keep the page's click-to-advance handler from firing
+    event.stopPropagation();
+    if (shareStatus === "working") return;
+    shareStatus = "working";
+    try {
+      const file = shareFile ?? (await prepareShareFile());
+      if (!file) throw new Error("no image");
+      const year = $rewindReport.jellyfinRewindReport?.year ?? "";
+      const result = await shareOrDownload(file, `My Jellyfin Rewind ${year}`);
+      shareStatus = result === "downloaded" ? "downloaded" : "";
+    } catch (err) {
+      console.error(`Sharing failed:`, err);
+      shareStatus = "error";
+    }
+  }
+
   export function onEnter() {
     playTopTrack();
+    scheduleShareRender();
   }
   export function onExit() {
   }
 
   onMount(() => {
+    // re-render the share card whenever a cover finishes loading
+    for (
+      const id of [`#summary-top-track-image`, `#summary-top-artist-image`]
+    ) {
+      document.querySelector(id)?.addEventListener(`load`, scheduleShareRender);
+    }
+
     console.log(`summary`);
 
     // top track
@@ -326,5 +423,24 @@
         </div>
       </div>
     {/if}
+    <div class="col-span-2 flex flex-col items-center mt-3">
+      <button
+        type="button"
+        class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white font-semibold bg-[#00A4DC] disabled:opacity-60"
+        disabled={shareStatus === "working"}
+        onclick={onShareClick}
+        ontouchstart={(e) => e.stopPropagation()}
+        ontouchend={(e) => e.stopPropagation()}
+      >
+        <ShareIcon />
+        <span>{shareStatus === "working" ? "Preparing…" : "Share"}</span>
+      </button>
+      {#if shareStatus === "downloaded"}
+        <span class="text-xs text-gray-400 mt-1">Image saved. Send it from your
+          downloads.</span>
+      {:else if shareStatus === "error"}
+        <span class="text-xs text-red-400 mt-1">Couldn't create the image.</span>
+      {/if}
+    </div>
   </div>
 </div>
