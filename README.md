@@ -26,11 +26,24 @@ session. Quick Connect must be enabled on the Jellyfin server.
 
 ## Self-hosting
 
-A self-hosted instance can be pointed at a Jellyfin server with `JELLYFIN_SERVER_URL`.
+A self-hosted instance is configured with runtime environment variables, so the
+same prebuilt image can be used with different Jellyfin servers. Set
+`JELLYFIN_SERVER_URL` to the URL the app container uses to reach Jellyfin.
 Users sign in with their own accounts; they do not need to be Jellyfin
 administrators to access their libraries.
 
-Set `JELLYFIN_API_KEY` and `JELLYFIN_SERVER_URL` in the server environment. To build and run locally:
+The app also shows links to Jellyfin in the user's browser. Set
+`PUBLIC_JELLYFIN_SERVER_URL` to the URL reachable from users' browsers. If it is
+omitted, the app uses `JELLYFIN_SERVER_URL` for those links, so that value must
+also be browser-reachable. For example, `JELLYFIN_SERVER_URL` can be
+`http://host.docker.internal:8096` for container-to-host traffic while
+`PUBLIC_JELLYFIN_SERVER_URL` is `http://10.10.10.32:8096` for browser access.
+Do not use `host.docker.internal` as the public URL unless it resolves from
+every user's browser.
+
+Set `JELLYFIN_API_KEY`, `JELLYFIN_SERVER_URL`, and, when needed,
+`PUBLIC_JELLYFIN_SERVER_URL` in `.env`. These are read at runtime; changing them
+does not require rebuilding the image. To build and run locally:
 
 ```sh
 docker compose up --build
@@ -51,6 +64,14 @@ run the published image instead of building locally:
 ```sh
 docker compose pull
 docker compose up -d
+```
+
+To test the image directly, build it and pass the runtime settings to the
+container:
+
+```sh
+docker build -t jellyfin-rewinded .
+docker run --rm -p 15980:3000 --env-file .env jellyfin-rewinded
 ```
 
 Slide visibility is controlled by `rewind-features.json` beside the Compose

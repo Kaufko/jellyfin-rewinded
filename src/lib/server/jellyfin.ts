@@ -2,7 +2,6 @@ import {
   JELLYFIN_API_KEY,
   JELLYFIN_SERVER_URL as configuredServerUrl,
 } from "$app/env/private";
-import { JELLYFIN_SERVER_URL } from "$lib/jellyfin/constants";
 
 export class JellyfinProxyError extends Error {
   constructor(
@@ -14,9 +13,12 @@ export class JellyfinProxyError extends Error {
 }
 
 export function getJellyfinServerUrl() {
-  const serverUrl = configuredServerUrl?.trim() || JELLYFIN_SERVER_URL;
+  const serverUrl = configuredServerUrl?.trim();
   if (!serverUrl) {
-    throw new JellyfinProxyError("The server is missing its JELLYFIN_SERVER_URL configuration.", 500);
+    throw new JellyfinProxyError(
+      "The server is missing its JELLYFIN_SERVER_URL configuration.",
+      500,
+    );
   }
   const parsedUrl = new URL(serverUrl);
   if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {

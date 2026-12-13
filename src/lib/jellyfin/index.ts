@@ -8,7 +8,6 @@ import type {
 } from "$lib/types.ts";
 import { logAndReturn } from "$lib/utility/logging.ts";
 import { dev } from "$app/env";
-import { JELLYFIN_SERVER_URL } from "$lib/jellyfin/constants.ts";
 
 function describeEndpoint(endpoint: string) {
   const url = new URL(endpoint, "https://jellyfin-rewind.invalid");
@@ -38,9 +37,10 @@ function describeResponse(data: unknown) {
 
 class Jellyfin {
   token?: string;
-  baseurl = JELLYFIN_SERVER_URL;
+  baseurl = "";
   user?: User;
   header?: string;
+  private serverUrlPromise?: Promise<Result<undefined>>;
 
   get userId() {
     return this.user?.id;
@@ -56,13 +56,9 @@ class Jellyfin {
   }
 
   async connect(): Promise<Result<undefined>> {
-    this.baseurl = JELLYFIN_SERVER_URL;
-    if (!this.baseurl) {
-      return logAndReturn("connectToUrl", {
-        success: false,
-        reason: "No Jellyfin server URL configured.",
-      });
-    }
+    const configured = await this.ensureServerUrl();
+    if (!configured.success) return configured;
+
     const ping = await this.pingServer();
     if (!ping.success) return ping; // invalid Server
 
@@ -87,12 +83,8 @@ class Jellyfin {
   }
 
   async getData(route: string): Promise<Result<object>> {
-    if (!this.baseurl) {
-      return {
-        success: false,
-        reason: "No URL given.",
-      };
-    }
+    const configured = await this.ensureServerUrl();
+    if (!configured.success) return configured;
 
     const endpoint = this.apiUrl(route);
     const startedAt = performance.now();
@@ -143,12 +135,8 @@ class Jellyfin {
   }
 
   async fetchData(route: string, data: object): Promise<Result<any>> {
-    if (!this.baseurl) {
-      return {
-        success: false,
-        reason: "No Jellyfin server URL configured.",
-      };
-    }
+    const configured = await this.ensureServerUrl();
+    if (!configured.success) return configured;
 
     const endpoint = this.apiUrl(route);
     const startedAt = performance.now();
@@ -341,6 +329,11 @@ class Jellyfin {
   }
 
   async load() {
+    const configured = await this.ensureServerUrl();
+    if (!configured.success) {
+      return logAndReturn("load", configured);
+    }
+
     const storedData = localStorage.getItem("session");
     if (storedData == null) {
       return logAndReturn("load", {
@@ -354,6 +347,50 @@ class Jellyfin {
       return logAndReturn("load", connection);
     }
     await this.tokenLogin(targetUserToken ?? token);
+  }
+
+  private ensureServerUrl(): Promise<Result<undefined>> {
+    this.serverUrlPromise ??= this.fetchServerUrl();
+    return this.serverUrlPromise;
+  }
+
+  private async fetchServerUrl(): Promise<Result<undefined>> {
+    try {
+      const response = await fetch("/api/config", { cache: "no-store" });
+      if (!response.ok) {
+        return logAndReturn("loadJellyfinServerUrl", {
+          success: false,
+          reason: `Could not load server configuration (${response.status}).`,
+        });
+      }
+
+      const config: unknown = await response.json();
+      if (
+        !config || typeof config !== "object" ||
+        !("jellyfinServerUrl" in config) ||
+        typeof config.jellyfinServerUrl !== "string"
+      ) {
+        return logAndReturn("loadJellyfinServerUrl", {
+          success: false,
+          reason: "The server returned an invalid Jellyfin URL configuration.",
+        });
+      }
+
+      this.baseurl = config.jellyfinServerUrl.trim().replace(/\/+$/, "");
+      if (!this.baseurl) {
+        return logAndReturn("loadJellyfinServerUrl", {
+          success: false,
+          reason: "No Jellyfin server URL configured. Set JELLYFIN_SERVER_URL.",
+        });
+      }
+
+      return logAndReturn("loadJellyfinServerUrl", { success: true });
+    } catch (error) {
+      return logAndReturn("loadJellyfinServerUrl", {
+        success: false,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   terminateSession() {

@@ -10,6 +10,7 @@ services:
     environment:
       ORIGIN: ${ORIGIN:?Set ORIGIN in your environment or .env file}
       JELLYFIN_SERVER_URL: ${JELLYFIN_SERVER_URL:-}
+      PUBLIC_JELLYFIN_SERVER_URL: ${PUBLIC_JELLYFIN_SERVER_URL:-}
       JELLYFIN_API_KEY: ${JELLYFIN_API_KEY:?Set JELLYFIN_API_KEY in your environment or .env file}
       JELLYFIN_REWIND_DATA_DIR: /app/data/rewind-reports
     volumes:
