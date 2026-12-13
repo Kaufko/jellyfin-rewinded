@@ -4,6 +4,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        VITE_JELLYFIN_SERVER_URL: ${JELLYFIN_SERVER_URL:-}
     container_name: jellyfin-rewinded
     ports:
       - 15980:3000
