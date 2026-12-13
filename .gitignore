@@ -1,7 +1,8 @@
 node_modules
 
 .vscode/*
-
+.vs/
+.github/agents/
 # Output
 .output
 .vercel
@@ -19,6 +20,12 @@ Thumbs.db
 .env.*
 !.env.example
 !.env.test
+
+# Local dev overrides (create your own .env.local for development)
+.env.local
+
+# Local dev overrides (create your own .env.local for development)
+.env.local
 
 # Vite
 vite.config.js.timestamp-*
