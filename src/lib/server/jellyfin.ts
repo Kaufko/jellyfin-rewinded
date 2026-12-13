@@ -15,6 +15,9 @@ export class JellyfinProxyError extends Error {
 
 export function getJellyfinServerUrl() {
   const serverUrl = configuredServerUrl?.trim() || JELLYFIN_SERVER_URL;
+  if (!serverUrl) {
+    throw new JellyfinProxyError("The server is missing its JELLYFIN_SERVER_URL configuration.", 500);
+  }
   const parsedUrl = new URL(serverUrl);
   if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
     throw new JellyfinProxyError("Jellyfin URL must use HTTP or HTTPS.", 500);

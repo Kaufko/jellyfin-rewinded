@@ -57,6 +57,12 @@ class Jellyfin {
 
   async connect(): Promise<Result<undefined>> {
     this.baseurl = JELLYFIN_SERVER_URL;
+    if (!this.baseurl) {
+      return logAndReturn("connectToUrl", {
+        success: false,
+        reason: "No Jellyfin server URL configured.",
+      });
+    }
     const ping = await this.pingServer();
     if (!ping.success) return ping; // invalid Server
 
@@ -140,7 +146,7 @@ class Jellyfin {
     if (!this.baseurl) {
       return {
         success: false,
-        reason: "No URL given.",
+        reason: "No Jellyfin server URL configured.",
       };
     }
 

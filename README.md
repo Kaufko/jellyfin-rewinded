@@ -30,7 +30,7 @@ A self-hosted instance can be pointed at a Jellyfin server with `JELLYFIN_SERVER
 Users sign in with their own accounts; they do not need to be Jellyfin
 administrators to access their libraries.
 
-Set `JELLYFIN_API_KEY` in the server environment. To build and run locally:
+Set `JELLYFIN_API_KEY` and `JELLYFIN_SERVER_URL` in the server environment. To build and run locally:
 
 ```sh
 docker compose up --build
