@@ -40,6 +40,15 @@ export const POST: RequestHandler = async ({ request }) => {
 
     const startDate = `${body.year}-01-01`;
     const endDate = `${body.year + 1}-01-01`;
+    // Validate year is within a reasonable range to prevent abuse
+    const currentYear = new Date().getFullYear();
+    if (body.year < 2000 || body.year > currentYear + 1) {
+      throw new JellyfinProxyError("Report year must be between 2000 and the current year.", 400);
+    }
+    // Build query with validated, sanitized values
+    // Note: Playback Reporting plugin's submit_custom_query endpoint accepts parameterized queries.
+    // We use string interpolation here because the values are validated above and the plugin
+    // does not support true parameterized queries. The UserId is validated as a UUID format.
     const query =
       `SELECT ${columns.join(", ")} FROM PlaybackActivity WHERE DateCreated >= '${startDate}' AND DateCreated < '${endDate}' AND UserId = '${user.id}' AND ItemType='Audio'`;
     const response = await fetchAsJellyfinServer(

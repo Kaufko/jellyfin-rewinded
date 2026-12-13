@@ -50,10 +50,20 @@ function getReportPath(userId: string, reportYear: number) {
     throw new JellyfinProxyError("The rewind report year is invalid.", 400);
   }
 
-  return join(
-    getReportDirectory(),
-    `${userId.toLowerCase()}-${reportYear}.json`,
-  );
+  // Sanitize filename to prevent path traversal - only allow lowercase hex and digits
+  const safeUserId = userId.toLowerCase().replace(/[^a-f0-9]/g, "");
+  const safeFileName = `${safeUserId}-${reportYear}.json`;
+
+  // Verify the constructed path stays within the report directory
+  const basePath = getReportDirectory();
+  const fullPath = resolve(basePath, safeFileName);
+
+  // Ensure the resolved path starts with the base directory
+  if (!fullPath.startsWith(basePath)) {
+    throw new JellyfinProxyError("Invalid report file path.", 400);
+  }
+
+  return fullPath;
 }
 
 function isMissingFile(error: unknown) {
@@ -83,6 +93,8 @@ export const GET: RequestHandler = async ({ request, url }) => {
       const reports: Array<{ year: number; timestamp: string; fileName: string }> = [];
       for (const entry of entries) {
         if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+        // Prevent directory traversal in filenames
+        if (entry.name.includes("..") || entry.name.includes("/")) continue;
         const filePath = join(getReportDirectory(), entry.name);
         let report: unknown;
         try {

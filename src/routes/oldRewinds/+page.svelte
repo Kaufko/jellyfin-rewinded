@@ -3,13 +3,14 @@
   import { onMount } from "svelte";
   import Header from "$lib/components/Header.svelte";
   import jellyfin from "$lib/jellyfin";
-  import { year } from "$lib/globals";
+  import { rewindReport, year } from "$lib/globals";
   import type { FullRewindReport, LightRewindReport } from "$lib/types";
+  import { normalizeArchivedReport } from "$lib/utility/rewindReportStorage";
 
   let reports = $state<Array<{ year: number; timestamp: string; fileName: string }>>([]);
   let loading = $state(true);
   let error = $state<string | null>(null);
-  let selectedReport: FullRewindReport | LightRewindReport | null = $state(null);
+  let selectedReport: FullRewindReport["jellyfinRewindReport"] | LightRewindReport["jellyfinRewindReport"] | null = $state(null);
   let loadingReport = $state(false);
 
   onMount(async () => {
@@ -59,6 +60,18 @@
 
   function formatPlays(count: number): string {
     return count.toLocaleString();
+  }
+
+  function viewFullReport() {
+    if (!selectedReport) {
+      error = "Load a rewind report before opening it.";
+      return;
+    }
+
+    rewindReport.set({
+      jellyfinRewindReport: normalizeArchivedReport(selectedReport),
+    });
+    goto(`/rewind?year=${selectedReport.year}`);
   }
 </script>
 
@@ -128,7 +141,7 @@
       <div class="mt-8 bg-gray-800/50 rounded-lg p-6 border border-gray-700">
         <div class="flex flex-row justify-between items-center mb-6">
           <h2 class="text-xl font-bold text-white">
-            Rewind {selectedReport?.jellyfinRewindReport.year}
+            Rewind {selectedReport?.year}
           </h2>
           <button
             class="px-3 py-1 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 hover:text-white text-sm"
@@ -147,25 +160,25 @@
             <div class="bg-gray-900/50 rounded-lg p-4">
               <p class="text-sm text-gray-400">Total Plays</p>
               <p class="text-2xl font-bold text-white">
-                {formatPlays(selectedReport.jellyfinRewindReport.generalStats.totalPlays.playbackReport ?? selectedReport.jellyfinRewindReport.generalStats.totalPlays.jellyfin ?? 0)}
+                {formatPlays(selectedReport!.generalStats.totalPlays.playbackReport ?? selectedReport!.generalStats.totalPlays.jellyfin ?? 0)}
               </p>
             </div>
             <div class="bg-gray-900/50 rounded-lg p-4">
               <p class="text-sm text-gray-400">Total Time</p>
               <p class="text-2xl font-bold text-white">
-                {formatDuration(selectedReport.jellyfinRewindReport.generalStats.totalPlaybackDurationMinutes.playbackReport ?? selectedReport.jellyfinRewindReport.generalStats.totalPlaybackDurationMinutes.jellyfin ?? 0)}
+                {formatDuration(selectedReport!.generalStats.totalPlaybackDurationMinutes.playbackReport ?? selectedReport!.generalStats.totalPlaybackDurationMinutes.jellyfin ?? 0)}
               </p>
             </div>
             <div class="bg-gray-900/50 rounded-lg p-4">
               <p class="text-sm text-gray-400">Unique Artists</p>
               <p class="text-2xl font-bold text-white">
-                {selectedReport.jellyfinRewindReport.generalStats.uniqueArtistsPlayed.toLocaleString()}
+                {selectedReport!.generalStats.uniqueArtistsPlayed.toLocaleString()}
               </p>
             </div>
             <div class="bg-gray-900/50 rounded-lg p-4">
               <p class="text-sm text-gray-400">Unique Tracks</p>
               <p class="text-2xl font-bold text-white">
-                {selectedReport.jellyfinRewindReport.generalStats.uniqueTracksPlayed.toLocaleString()}
+                {selectedReport!.generalStats.uniqueTracksPlayed.toLocaleString()}
               </p>
             </div>
           </div>
@@ -173,7 +186,7 @@
           <div class="flex flex-col gap-3">
             <button
               class="w-full px-4 py-3 rounded-lg bg-[#00A4DC] hover:bg-[#0085B2] text-white font-semibold text-center"
-              onclick={() => goto(`/rewind?year=${selectedReport!.jellyfinRewindReport.year}`)}
+              onclick={viewFullReport}
             >
               View Full Report
             </button>
@@ -184,7 +197,7 @@
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement("a");
                 a.href = url;
-                a.download = `rewind-${selectedReport!.jellyfinRewindReport.year}.json`;
+                a.download = `rewind-${selectedReport!.year}.json`;
                 a.click();
                 URL.revokeObjectURL(url);
               }}

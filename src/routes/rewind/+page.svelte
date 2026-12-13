@@ -28,8 +28,6 @@
   import ForgottenFavorites from "./features/ForgottenFavorites.svelte";
   import { loadAudio } from "$lib/utility/jellyfin-helper";
   import JellyfinSourceDisclaimer from "./features/JellyfinSourceDisclaimer.svelte";
-  import MuteVolumeIcon from "$lib/components/icons/MuteVolumeIcon.svelte";
-  import OnVolumeIcon from "$lib/components/icons/OnVolumeIcon.svelte";
 
   let { data }: PageProps = $props();
 
@@ -158,7 +156,12 @@
   const SWIPE_MAX_TIME = 500; // maximum time for a swipe gesture
   const SWIPE_MAX_HORIZONTAL_DRIFT = 100; // maximum horizontal movement allowed
 
+  function isVolumeControlTarget(target: EventTarget | null): boolean {
+    return target instanceof Element && target.closest("#volumeToggle") !== null;
+  }
+
   function handleTouchStart(event: TouchEvent) {
+    if (isVolumeControlTarget(event.target)) return;
     touchStartY = event.touches[0].clientY;
     touchStartX = event.touches[0].clientX;
     touchStartTime = Date.now();
@@ -170,6 +173,7 @@
   }
 
   function handleTouchEnd(event: TouchEvent) {
+    if (isVolumeControlTarget(event.target)) return;
     const touchEndY = event.changedTouches[0].clientY;
     const touchEndX = event.changedTouches[0].clientX;
     const touchEndTime = Date.now();
@@ -195,6 +199,7 @@
   }
 
   function handleClick(event: MouseEvent) {
+    if (isVolumeControlTarget(event.target)) return;
     if (event.clientY < window.innerHeight / 3) {
       prevFeature();
     } else {
@@ -203,6 +208,7 @@
   }
 
   function handleWheel(event: WheelEvent) {
+    if (isVolumeControlTarget(event.target)) return;
     const now = Date.now();
     if (now - lastScrollTime < DEBOUNCE_DELAY) return;
     lastScrollTime = now;
@@ -246,7 +252,32 @@
     scrollToActive();
   }
 
-  const MUSIC_VOLUME = 0.5;
+  let musicVolume = $state(0.5);
+
+  function setMusicVolume(volume: number) {
+    const previousVolume = musicVolume;
+    musicVolume = Math.max(0, Math.min(1, volume));
+
+    const players = [
+      document.querySelector<HTMLAudioElement>(`#audio-player-1`),
+      document.querySelector<HTMLAudioElement>(`#audio-player-2`),
+    ];
+
+    for (const player of players) {
+      if (!player || player.paused) continue;
+
+      if (previousVolume > 0) {
+        player.volume = Math.min(
+          1,
+          player.volume * musicVolume / previousVolume,
+        );
+      } else {
+        player.volume = player.getAttribute(`data-active`) === `true`
+          ? musicVolume
+          : 0;
+      }
+    }
+  }
 
   // fade between two tracks over 1000ms
   async function fadeToNextTrack(trackInfo: { id: any }) {
@@ -276,54 +307,37 @@
     inactivePlayer.setAttribute(`data-active`, `true`);
     await loadAudio(inactivePlayer, trackInfo);
 
-    if (!soundMuted) {
-      inactivePlayer.volume = 0;
-      activePlayer.volume = MUSIC_VOLUME;
-      inactivePlayer.play();
-      inactivePlayer.volume = 0;
+    inactivePlayer.volume = 0;
+    activePlayer.volume = musicVolume;
+    inactivePlayer.play();
 
-      // I hate Safari
-
-      const fadePerStep = 0.05;
-      const fadeDuration = 1000;
-      const fadeStepsOut = Array(1 / fadePerStep)
-        .fill(1)
-        .map((_, i) =>
-          Number(((1 - i * fadePerStep) * MUSIC_VOLUME).toFixed(2)),
+    const fadeStepCount = 30;
+    const fadeDuration = 1000;
+    const doFade = (stepIndex: number) => () => {
+      try {
+        const progress = stepIndex / (fadeStepCount - 1);
+        inactivePlayer.volume = Number((progress * musicVolume).toFixed(2));
+        activePlayer.volume = Number(
+          ((1 - progress) * musicVolume).toFixed(2),
         );
-      const fadeStepsIn = Array(1 / fadePerStep)
-        .fill(1)
-        .map((_, i) =>
-          Number((i * fadePerStep * MUSIC_VOLUME).toFixed(2)),
-        );
-      fadeStepsIn.unshift(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-
-      const doFade = (stepIndex: number) => () => {
-        try {
-          inactivePlayer.volume = fadeStepsIn[stepIndex];
-          activePlayer.volume = fadeStepsOut[stepIndex] || 0;
-          if (stepIndex === fadeStepsIn.length - 1) {
-            // stop the active player
-            activePlayer.pause();
-            activePlayer.currentTime = 0;
-            //!!! don't reset currentTime, otherwise the track will start from the beginning when resuming playback
-          } else {
-            setTimeout(
-              doFade(stepIndex + 1),
-              fadeDuration / fadeStepsIn.length,
-            );
-          }
-        } catch (err) {
-          console.error(`Error while fading tracks:`, err);
-          inactivePlayer.volume = MUSIC_VOLUME;
-          activePlayer.volume = 0;
+        if (stepIndex === fadeStepCount - 1) {
           activePlayer.pause();
+          activePlayer.currentTime = 0;
+        } else {
+          setTimeout(
+            doFade(stepIndex + 1),
+            fadeDuration / fadeStepCount,
+          );
         }
-      };
+      } catch (err) {
+        console.error(`Error while fading tracks:`, err);
+        inactivePlayer.volume = musicVolume;
+        activePlayer.volume = 0;
+        activePlayer.pause();
+      }
+    };
 
-      // fade
-      doFade(0)();
-    }
+    doFade(0)();
   }
 
   // fade both tracks out over 1000ms
@@ -353,22 +367,15 @@
     activePlayer.setAttribute(`data-active`, `true`);
     inactivePlayer.setAttribute(`data-active`, `false`);
 
-    player1.volume = MUSIC_VOLUME;
-    player2.volume = MUSIC_VOLUME;
-
-    const fadePerStep = 0.05;
+    const fadeStepCount = 20;
     const fadeDuration = 750;
-    const fadeSteps = Array(1 / fadePerStep)
-      .fill(1)
-      .map((_, i) =>
-        Number(((1 - i * fadePerStep) * MUSIC_VOLUME).toFixed(2)),
-      );
 
     const doFade = (stepIndex: number) => () => {
       try {
-        player1.volume = fadeSteps[stepIndex];
-        player2.volume = fadeSteps[stepIndex];
-        if (stepIndex === fadeSteps.length - 1) {
+        const volume = 1 - stepIndex / (fadeStepCount - 1);
+        player1.volume = Number((volume * musicVolume).toFixed(2));
+        player2.volume = Number((volume * musicVolume).toFixed(2));
+        if (stepIndex === fadeStepCount - 1) {
           // stop the active player
           player1.pause();
           player2.pause();
@@ -376,7 +383,7 @@
         } else {
           setTimeout(
             doFade(stepIndex + 1),
-            fadeDuration / fadeSteps.length,
+            fadeDuration / fadeStepCount,
           );
         }
       } catch (err) {
@@ -417,25 +424,23 @@
     activePlayer.volume = 0;
     activePlayer.play();
 
-    const fadePerStep = 0.05;
+    const fadeStepCount = 20;
     const fadeDuration = 750;
-    const fadeSteps = Array(1 / fadePerStep)
-      .fill(1)
-      .map((_, i) => Number((i * fadePerStep * MUSIC_VOLUME).toFixed(2)));
 
     const doFade = (stepIndex: number) => () => {
       try {
-        activePlayer.volume = fadeSteps[stepIndex];
+        const volume = stepIndex / (fadeStepCount - 1);
+        activePlayer.volume = Number((volume * musicVolume).toFixed(2));
 
-        if (stepIndex !== fadeSteps.length - 1) {
+        if (stepIndex !== fadeStepCount - 1) {
           setTimeout(
             doFade(stepIndex + 1),
-            fadeDuration / fadeSteps.length,
+            fadeDuration / fadeStepCount,
           );
         }
       } catch (err) {
         console.error(`Error while fading tracks:`, err);
-        activePlayer.volume = MUSIC_VOLUME;
+        activePlayer.volume = musicVolume;
       }
     };
 
@@ -443,7 +448,6 @@
     doFade(0)();
   }
 
-  let soundMuted = $state(false);
 </script>
 
 <svelte:body class:noScrollBar={true} />
@@ -486,30 +490,33 @@
 {/snippet}
 
 <div>
-  {#each features() as feat, index}
-    {@render renderFeature(index, feat.component)}
-  {/each}
+  {#if $rewindReport?.jellyfinRewindReport}
+    {#each features() as feat, index}
+      {@render renderFeature(index, feat.component)}
+    {/each}
+  {/if}
 </div>
 
 <audio id="audio-player-1" loop></audio>
 <audio id="audio-player-2" loop></audio>
 
 <div id="volumeToggle" class="fixed top-0 right-0 z-10 px-6 py-5">
-  <button
-    class="px-1 z-[150]"
-    onclick={(event) => {
-      event.stopPropagation();
-      soundMuted ? resumePlayback() : pausePlayback();
-      soundMuted = !soundMuted;
-    }}
-    type="button"
-  >
-    {#if soundMuted}
-      <MuteVolumeIcon />
-    {:else}
-      <OnVolumeIcon />
-    {/if}
-  </button>
+  <label class="flex items-center gap-3 rounded-full bg-gray-900/70 px-4 py-2">
+    <span class="sr-only">Music volume</span>
+    <input
+      aria-label="Music volume"
+      class="w-28 accent-[#00A4DC]"
+      type="range"
+      min="0"
+      max="1"
+      step="0.01"
+      value={musicVolume}
+      oninput={(event) => setMusicVolume(Number(event.currentTarget.value))}
+    />
+    <span class="min-w-10 text-right text-sm text-white">
+      {Math.round(musicVolume * 100)}%
+    </span>
+  </label>
 </div>
 
 <div id="oldReportToggle" class="fixed bottom-4 left-4 z-10">

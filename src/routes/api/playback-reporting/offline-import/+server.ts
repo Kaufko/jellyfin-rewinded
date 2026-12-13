@@ -7,7 +7,17 @@ import {
 } from "$lib/server/jellyfin";
 
 function sqlString(value: string) {
-  return `'${value.replaceAll("'", "''")}'`;
+  // Escape single quotes by doubling them (SQL standard)
+  // Also sanitize to prevent SQL injection via unexpected characters
+  return `'${value.replaceAll("'", "''").replaceAll(/\x00/g, "")}'`;
+}
+
+function validateSqlIdentifier(value: string, name: string) {
+  // Only allow alphanumeric, underscore, hyphen, and period for identifiers
+  if (!/^[a-zA-Z0-9_\-\.]+$/.test(value)) {
+    throw new JellyfinProxyError(`${name} contains invalid characters.`, 400);
+  }
+  return value;
 }
 
 export const POST: RequestHandler = async ({ request }) => {

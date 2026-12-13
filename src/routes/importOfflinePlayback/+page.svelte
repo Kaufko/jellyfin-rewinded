@@ -140,6 +140,15 @@
             <span>Continue without importing</span>
           </button>
         </div>
+
+        <div class="mt-4">
+          <button
+            class="px-2 py-1 rounded-lg text-sm border-gray-400 hover:bg-gray-300 border-2 hover:bg-[#0085B2] font-medium text-gray-200 flex flex-row gap-2 items-center mx-auto hover:text-white"
+            onclick={() => goto("/oldRewinds")}
+          >
+            <span>Browse old rewind reports</span>
+          </button>
+        </div>
       {/if}
   </div>
 

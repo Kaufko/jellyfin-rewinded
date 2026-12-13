@@ -15,6 +15,25 @@
       ? InformationSource.PLAYBACK_REPORTING
       : informationSource,
   );
+  const actualPlaytimeSource = $derived.by(() => {
+    const durations =
+      $rewindReport?.jellyfinRewindReport?.generalStats
+        ?.totalPlaybackDurationMinutes;
+    const sources = [
+      playtimeSource,
+      InformationSource.PLAYBACK_REPORTING,
+      InformationSource.AVERAGE,
+      InformationSource.JELLYFIN,
+    ];
+    return sources.find((source) => {
+      const duration = durations?.[source];
+      return typeof duration === "number" && Number.isFinite(duration);
+    }) ?? playtimeSource;
+  });
+  const totalPlaybackDuration = $derived(
+    $rewindReport?.jellyfinRewindReport?.generalStats
+      ?.totalPlaybackDurationMinutes?.[actualPlaytimeSource] ?? 0,
+  );
 
   // svelte-ignore non_reactive_update
   let unavailableOverlay: Unavailable;
@@ -101,16 +120,15 @@
       `December`,
     ];
 
-    let monthData = Object.keys(
-      $rewindReport.jellyfinRewindReport.generalStats
-        .totalPlaybackDurationByMonth,
-    ).reduce(
-      (acc, month) => {
-        acc[months[Number(month)]] =
-          $rewindReport.jellyfinRewindReport.generalStats
-            .totalPlaybackDurationByMonth[
-              Number(month)
-            ];
+    const monthDurations =
+      $rewindReport?.jellyfinRewindReport?.generalStats
+        ?.totalPlaybackDurationByMonth ?? {};
+    let monthData = months.reduce(
+      (acc, month, index) => {
+        const duration = monthDurations[index];
+        acc[month] = typeof duration === "number" && Number.isFinite(duration)
+          ? duration
+          : 0;
         return acc;
       },
       {} as Record<string, number>,
@@ -185,20 +203,22 @@
       >
         <StarIcon />
       </button>
-    {/if}<br />of {$rewindReport.jellyfinRewindReport?.year}:
+    {/if}<br />of {$rewindReport?.jellyfinRewindReport?.year}:
   </h2>
 
   <div class="mt-10 -rotate-6 font-quicksand font-bold text-sky-500 text-3xl">
     <span class="">{
       showAsNumber(
-        $rewindReport.jellyfinRewindReport.generalStats
-          .totalPlaybackDurationMinutes[
-            playtimeSource
-          ].toFixed(0),
+        totalPlaybackDuration.toFixed(0),
       )
     }</span> min
   </div>
-  {#if playtimeSource !== informationSource}
+  {#if actualPlaytimeSource !== playtimeSource}
+    <p class="mt-2 text-sm text-gray-400">
+      This report does not include totals for the preferred source, so another
+      available source is shown.
+    </p>
+  {:else if playtimeSource !== informationSource}
     <p class="mt-2 text-sm text-gray-400">
       This total uses Playback Reporting data to match the monthly chart.
     </p>
@@ -208,16 +228,16 @@
     <div>
       <span class="font-semibold">{
         showAsNumber(
-          $rewindReport.jellyfinRewindReport.generalStats?.[
+          $rewindReport?.jellyfinRewindReport?.generalStats?.[
             `totalPlays`
-          ]?.[playtimeSource],
+          ]?.[actualPlaytimeSource],
         )
       }</span> total streams.
     </div>
     <div>
       <span class="font-semibold">{
         showAsNumber(
-          $rewindReport.jellyfinRewindReport.generalStats?.[
+          $rewindReport?.jellyfinRewindReport?.generalStats?.[
             `uniqueTracksPlayed`
           ],
         )
@@ -226,7 +246,7 @@
     <div>
       <span class="font-semibold">{
         showAsNumber(
-          $rewindReport.jellyfinRewindReport.generalStats?.[
+          $rewindReport?.jellyfinRewindReport?.generalStats?.[
             `uniqueArtistsPlayed`
           ],
         )
@@ -235,7 +255,7 @@
     <div>
       <span class="font-semibold">{
         showAsNumber(
-          $rewindReport.jellyfinRewindReport.generalStats?.[
+          $rewindReport?.jellyfinRewindReport?.generalStats?.[
             `uniqueAlbumsPlayed`
           ],
         )
