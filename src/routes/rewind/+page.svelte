@@ -495,10 +495,10 @@
 <audio id="audio-player-2" loop></audio>
 
 <div id="volumeToggle" class="fixed top-0 right-0 z-10 px-6 py-5">
-  <!-- svelte-ignore event_directive_deprecated -->
   <button
     class="px-1 z-[150]"
-    on:click|stopPropagation={() => {
+    onclick={(event) => {
+      event.stopPropagation();
       soundMuted ? resumePlayback() : pausePlayback();
       soundMuted = !soundMuted;
     }}
@@ -509,6 +509,16 @@
     {:else}
       <OnVolumeIcon />
     {/if}
+  </button>
+</div>
+
+<div id="oldReportToggle" class="fixed bottom-4 left-4 z-10">
+  <button
+    class="px-3 py-2 rounded-lg text-sm border-2 border-gray-600 hover:border-gray-400 hover:bg-gray-800 font-medium text-gray-400 hover:text-white flex flex-row gap-2 items-center"
+    onclick={() => goto("/oldRewinds")}
+    type="button"
+  >
+    <span>📂 Old Rewind Reports</span>
   </button>
 </div>
 

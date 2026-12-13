@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { readdir, readFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { JELLYFIN_REWIND_DATA_DIR } from "$app/env/private";
 import { json, type RequestHandler } from "@sveltejs/kit";
@@ -64,6 +65,52 @@ export const GET: RequestHandler = async ({ request, url }) => {
     const user = await getAuthenticatedUser(
       request.headers.get("authorization"),
     );
+
+    // List reports for the user
+    if (url.searchParams.get("list") === "1") {
+      let entries: Dirent<string>[];
+      try {
+        entries = (await readdir(getReportDirectory(), {
+          withFileTypes: true,
+        })) as Dirent<string>[];
+      } catch (error) {
+        if (isMissingFile(error)) {
+          return json({ reports: [] }, { headers: { "Cache-Control": "no-store" } });
+        }
+        throw error;
+      }
+
+      const reports: Array<{ year: number; timestamp: string; fileName: string }> = [];
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+        const filePath = join(getReportDirectory(), entry.name);
+        let report: unknown;
+        try {
+          report = JSON.parse(await readFile(filePath, "utf8"));
+        } catch {
+          continue;
+        }
+        if (
+          !isStoredRewindReport(report) ||
+          report.user.id.toLowerCase() !== user.id.toLowerCase()
+        ) {
+          continue;
+        }
+        reports.push({
+          year: report.year,
+          timestamp: (report.timestamp as string) ?? "",
+          fileName: entry.name,
+        });
+      }
+
+      reports.sort((a, b) => b.year - a.year);
+
+      return json(
+        { reports },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
     const yearParam = url.searchParams.get("year");
     const reportYear = yearParam && /^\d{4}$/.test(yearParam)
       ? Number(yearParam)
