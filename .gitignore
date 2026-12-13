@@ -24,9 +24,6 @@ Thumbs.db
 # Local dev overrides (create your own .env.local for development)
 .env.local
 
-# Local dev overrides (create your own .env.local for development)
-.env.local
-
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
