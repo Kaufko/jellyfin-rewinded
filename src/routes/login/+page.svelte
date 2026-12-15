@@ -22,10 +22,8 @@
         PlaybackReportingIssueAction.CONFIGURED_CORRECTLY
     ) {
       goto("/playbackReportingIssues");
-    } else if ($playbackReportingInspectionResult.offlineImportAvailable) {
-      goto("/importOfflinePlayback");
     } else {
-      goto("/importLastYearsReport");
+      goto("/welcome");
     }
   }
 

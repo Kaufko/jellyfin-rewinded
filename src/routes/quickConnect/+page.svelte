@@ -54,10 +54,8 @@
         PlaybackReportingIssueAction.CONFIGURED_CORRECTLY
     ) {
       await goto("/playbackReportingIssues");
-    } else if ($playbackReportingInspectionResult.offlineImportAvailable) {
-      await goto("/importOfflinePlayback");
     } else {
-      await goto("/importLastYearsReport");
+      await goto("/welcome");
     }
   }
 
