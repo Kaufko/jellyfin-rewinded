@@ -258,6 +258,43 @@ export function loadTracksForGroup(
     });
 }
 
+export async function searchItemsByName(
+  searchTerm: string,
+  itemType: "Audio" | "MusicArtist",
+): Promise<unknown[]> {
+  if (!jellyfin.userId) {
+    throw new Error("Sign in to Jellyfin before searching for monthly plays.");
+  }
+
+  const query = new URLSearchParams({
+    SearchTerm: searchTerm,
+    IncludeItemTypes: itemType,
+    Recursive: "true",
+    Limit: "50",
+  });
+  const response = await fetch(
+    jellyfin.apiUrl(
+      `Users/${encodeURIComponent(jellyfin.userId)}/Items?${query}`,
+    ),
+    {
+      method: "GET",
+      headers: { Authorization: jellyfin.header ?? "" },
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Jellyfin item search failed (${response.status}).`);
+  }
+
+  const result: unknown = await response.json();
+  if (
+    !result || typeof result !== "object" || !("Items" in result) ||
+    !Array.isArray(result.Items)
+  ) {
+    throw new Error("Jellyfin returned an invalid item search result.");
+  }
+  return result.Items;
+}
+
 export async function checkIfPlaybackReportingInstalled(): Promise<
   PlaybackReportingSetupCheckResult["setup"]
 > {

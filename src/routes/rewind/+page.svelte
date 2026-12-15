@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import type { PageProps } from "./$types";
-  import { rewindReport } from "$lib/globals";
+  import { processingResult, rewindReport } from "$lib/globals";
   import type { RewindFeatureId } from "$lib/rewindFeatureConfig";
   import {
     type FeatureEvents,
@@ -28,6 +28,7 @@
   import ForgottenFavorites from "./features/ForgottenFavorites.svelte";
   import { loadAudio } from "$lib/utility/jellyfin-helper";
   import JellyfinSourceDisclaimer from "./features/JellyfinSourceDisclaimer.svelte";
+  import MonthlyHighlight from "./features/MonthlyHighlight.svelte";
 
   let { data }: PageProps = $props();
 
@@ -60,6 +61,58 @@
   console.log(`informationSource:`, informationSource);
 
   let rankingMetric: FeatureProps["rankingMetric"] = $state("playCount");
+
+  let monthlyHighlightMonthIndices: number[] | undefined;
+  function getMonthlyHighlightMonthIndices() {
+    if (monthlyHighlightMonthIndices) return monthlyHighlightMonthIndices;
+    const report = $rewindReport?.jellyfinRewindReport;
+    if (!report) return [];
+
+    const savedMonths = report.generalStats.monthlyHighlights?.map(
+      ({ month }) => month,
+    );
+    if (savedMonths?.length) {
+      const shuffledSavedMonths = [...savedMonths];
+      for (let index = shuffledSavedMonths.length - 1; index > 0; index--) {
+        const swapIndex = Math.floor(Math.random() * (index + 1));
+        [shuffledSavedMonths[index], shuffledSavedMonths[swapIndex]] = [
+          shuffledSavedMonths[swapIndex],
+          shuffledSavedMonths[index],
+        ];
+      }
+      monthlyHighlightMonthIndices = shuffledSavedMonths.slice(0, 3);
+      return monthlyHighlightMonthIndices;
+    }
+
+    const availableMonths = new Set<number>();
+    if ($processingResult) {
+      for (const [, entry] of $processingResult.listensCache.entries) {
+        const listen = entry.data;
+        const playCount = entry.counters.playbackReporting.fullPlays +
+          entry.counters.playbackReporting.partialSkips;
+        if (listen.dateCreated.getFullYear() === report.year && playCount > 0) {
+          availableMonths.add(listen.dateCreated.getMonth());
+        }
+      }
+    } else {
+      for (const [month, duration] of Object.entries(
+        report.generalStats.totalPlaybackDurationByMonth,
+      )) {
+        if (duration > 0) availableMonths.add(Number(month));
+      }
+    }
+
+    const shuffledMonths = [...availableMonths];
+    for (let index = shuffledMonths.length - 1; index > 0; index--) {
+      const swapIndex = Math.floor(Math.random() * (index + 1));
+      [shuffledMonths[index], shuffledMonths[swapIndex]] = [
+        shuffledMonths[swapIndex],
+        shuffledMonths[index],
+      ];
+    }
+    monthlyHighlightMonthIndices = shuffledMonths.slice(0, 3);
+    return monthlyHighlightMonthIndices;
+  }
 
   let extraFeatures: FeatureProps["extraFeatures"] = $derived(() => {
     if (!$rewindReport?.jellyfinRewindReport) {
@@ -99,9 +152,11 @@
   type FeatureDefinition = {
     id: RewindFeatureId;
     component: Component<FeatureProps, FeatureEvents>;
+    props?: Pick<FeatureProps, "monthIndex" | "monthlyHighlightType">;
     available?: boolean;
   };
   let features = () => {
+    const monthlyHighlightMonths = getMonthlyHighlightMonthIndices();
     const allFeatures: FeatureDefinition[] = [
       { id: "intro", component: Intro },
       {
@@ -113,6 +168,60 @@
       { id: "topTrack", component: TopTrack },
       { id: "topTracks", component: TopTracks },
       { id: "daysListened", component: DaysListened },
+      {
+        id: "monthlyHighlight1",
+        component: MonthlyHighlight,
+        props: {
+          monthIndex: monthlyHighlightMonths[0],
+          monthlyHighlightType: "track",
+        },
+        available: monthlyHighlightMonths.length > 0,
+      },
+      {
+        id: "monthlyHighlight1",
+        component: MonthlyHighlight,
+        props: {
+          monthIndex: monthlyHighlightMonths[0],
+          monthlyHighlightType: "artist",
+        },
+        available: monthlyHighlightMonths.length > 0,
+      },
+      {
+        id: "monthlyHighlight2",
+        component: MonthlyHighlight,
+        props: {
+          monthIndex: monthlyHighlightMonths[1],
+          monthlyHighlightType: "track",
+        },
+        available: monthlyHighlightMonths.length > 1,
+      },
+      {
+        id: "monthlyHighlight2",
+        component: MonthlyHighlight,
+        props: {
+          monthIndex: monthlyHighlightMonths[1],
+          monthlyHighlightType: "artist",
+        },
+        available: monthlyHighlightMonths.length > 1,
+      },
+      {
+        id: "monthlyHighlight3",
+        component: MonthlyHighlight,
+        props: {
+          monthIndex: monthlyHighlightMonths[2],
+          monthlyHighlightType: "track",
+        },
+        available: monthlyHighlightMonths.length > 2,
+      },
+      {
+        id: "monthlyHighlight3",
+        component: MonthlyHighlight,
+        props: {
+          monthIndex: monthlyHighlightMonths[2],
+          monthlyHighlightType: "artist",
+        },
+        available: monthlyHighlightMonths.length > 2,
+      },
       { id: "topArtist", component: TopArtist },
       { id: "topArtists", component: TopArtists },
       { id: "libraryStats", component: LibraryStats },
@@ -142,7 +251,7 @@
       .filter(({ id, available = true }) =>
         data.rewindFeatureConfig[id] && available
       )
-      .map(({ component }) => ({ component }));
+      .map(({ component, props }) => ({ component, props }));
   };
 
   let lastScrollTime = 0;
@@ -469,12 +578,15 @@
 {#snippet renderFeature(
   index: number,
   Feature: Component<FeatureProps, FeatureEvents>,
+  featureProps?: Pick<FeatureProps, "monthIndex" | "monthlyHighlightType">,
 )}
   <div class="relative h-screen" id="feature-{index}">
     <Feature
       bind:this={featureInstances[index]}
       {informationSource}
       {rankingMetric}
+      monthIndex={featureProps?.monthIndex}
+      monthlyHighlightType={featureProps?.monthlyHighlightType}
       {extraFeatures}
       onNextFeature={() => {
         nextFeature();
@@ -492,7 +604,7 @@
 <div>
   {#if $rewindReport?.jellyfinRewindReport}
     {#each features() as feat, index}
-      {@render renderFeature(index, feat.component)}
+      {@render renderFeature(index, feat.component, feat.props)}
     {/each}
   {/if}
 </div>

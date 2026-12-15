@@ -345,6 +345,8 @@ export type CombinedDeviceClientInfo = {
 export type FeatureProps = {
   informationSource: InformationSource;
   rankingMetric: "duration" | "playCount";
+  monthIndex?: number;
+  monthlyHighlightType?: "track" | "artist";
   extraFeatures: () => {
     totalPlaytimeGraph: boolean;
     totalMusicDays: boolean;
@@ -425,6 +427,26 @@ export type RewindReport = {
       totalPlaybackDurationByMonth: {
         [key: number]: number; // in minutes
       };
+      monthlyHighlights?: Array<{
+        month: number;
+        trackName: string;
+        trackArtists: string[];
+        trackPlayCount: number;
+        artistName: string;
+        artistPlayCount: number;
+        trackId?: string;
+        artistId?: string;
+        trackImage?: {
+          parentItemId: string;
+          primaryTag: string;
+          blurhash: string;
+        };
+        artistImage?: {
+          parentItemId: string;
+          primaryTag: string;
+          blurhash: string;
+        };
+      }>;
       totalPlays: {
         playbackReport: number;
         average: number;

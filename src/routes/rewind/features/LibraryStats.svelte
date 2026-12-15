@@ -15,10 +15,10 @@
   onMount(() => {});
 </script>
 
-<div class="text-center pt-10">
+<div class="mx-auto flex min-h-full w-full max-w-2xl flex-col items-center justify-center px-4 pb-10 text-center">
   <h2 class="text-2xl font-medium mt-5">Your Library & You</h2>
 
-  <div class="mt-12 w-full px-6 flex flex-col items-center gap-2">
+  <div class="mt-12 flex w-full flex-col items-center gap-2 px-6 text-center">
     <div class="font-semibold text-xl">
       Listening to your entire library would take <span
         class="font-semibold text-3xl text-sky-500 font-quicksand"
@@ -48,7 +48,7 @@
     </div>
   </div>
 
-  <div class="mt-16 w-full px-10 flex flex-col items-center gap-3">
+  <div class="mt-16 flex w-full flex-col items-center gap-3 px-10 text-center">
     <div>
       <span class="font-semibold text-xl"><span
           class="text-3xl text-sky-500 font-quicksand"
@@ -92,7 +92,7 @@
     <div><span class="font-semibold text-xl mt-4">Impressive.</span></div>
   </div>
 
-  <div class="mt-16 w-full px-10 flex flex-col items-center gap-2">
+  <div class="mt-16 flex w-full flex-col items-center gap-2 px-10 text-center">
     <div>
       <span class="font-semibold text-xl"
       >Average track length: <span

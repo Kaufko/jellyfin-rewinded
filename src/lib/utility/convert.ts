@@ -488,6 +488,76 @@ export async function processingResultToRewindReport(
     0,
   );
 
+  const monthlyCounts = new Map<number, {
+    tracks: Map<string, number>;
+    artists: Map<string, number>;
+  }>();
+  for (const [, entry] of result.listensCache.entries) {
+    const listen = entry.data;
+    if (listen.dateCreated.getFullYear() !== year) continue;
+
+    const playCount = entry.counters.playbackReporting.fullPlays +
+      entry.counters.playbackReporting.partialSkips;
+    if (playCount === 0) continue;
+
+    const month = listen.dateCreated.getMonth();
+    let counts = monthlyCounts.get(month);
+    if (!counts) {
+      counts = { tracks: new Map(), artists: new Map() };
+      monthlyCounts.set(month, counts);
+    }
+
+    counts.tracks.set(
+      listen.itemId,
+      (counts.tracks.get(listen.itemId) ?? 0) + playCount,
+    );
+
+    const track = result.tracksCache.get(listen.itemId);
+    if (!track) continue;
+    for (const artistId of new Set([...track.artists, ...track.albumArtists])) {
+      counts.artists.set(
+        artistId,
+        (counts.artists.get(artistId) ?? 0) + playCount,
+      );
+    }
+  }
+
+  const monthlyHighlights: NonNullable<
+    RewindReport["jellyfinRewindReport"]["generalStats"]["monthlyHighlights"]
+  > = [];
+  for (const [month, counts] of monthlyCounts) {
+    const topTrack = [...counts.tracks.entries()].sort((a, b) => b[1] - a[1])[0];
+    const topArtist = [...counts.artists.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (!topTrack || !topArtist) continue;
+
+    const track = result.tracksCache.get(topTrack[0]);
+    const artist = result.artistCache.get(topArtist[0]);
+    if (!track || !artist) continue;
+
+    monthlyHighlights.push({
+      month,
+      trackName: track.name,
+      trackArtists: [...new Set([...track.artists, ...track.albumArtists])]
+        .map((artistId) => result.artistCache.get(artistId)?.name)
+        .filter((name): name is string => !!name),
+      trackPlayCount: topTrack[1],
+      artistName: artist.name,
+      artistPlayCount: topArtist[1],
+      trackId: topTrack[0],
+      artistId: topArtist[0],
+      trackImage: {
+        parentItemId: topTrack[0],
+        primaryTag: track.imageTag ?? "",
+        blurhash: track.imageBlur ?? "",
+      },
+      artistImage: {
+        parentItemId: topArtist[0],
+        primaryTag: artist.imageTag ?? "",
+        blurhash: artist.imageBlur ?? "",
+      },
+    });
+  }
+
   const newReport: RewindReport = {
     jellyfinRewindReport: {
       commit: version,
@@ -499,6 +569,7 @@ export async function processingResultToRewindReport(
       playbackReportAvailable: result.playbackCache.len > 0,
       playbackReportDataMissing: result.playbackCache.len === 0,
       generalStats: {
+        monthlyHighlights,
         // in minutes
         totalPlaybackDurationByMonth: result.monthOfYear.entries.map((
           [month, value],
