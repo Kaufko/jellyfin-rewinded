@@ -6,7 +6,12 @@
   import JellyfinRewindLogo from "$lib/components/JellyfinRewindLogo.svelte";
   import { loadImage } from "$lib/utility/jellyfin-helper";
   import ShareIcon from "$lib/components/icons/ShareIcon.svelte";
-  import { renderShareCard, shareOrDownload } from "$lib/utility/shareCard";
+  import {
+    buildShareText,
+    renderShareCard,
+    shareOrCopyText,
+    shareOrDownload,
+  } from "$lib/utility/shareCard";
 
   const {
     informationSource,
@@ -28,7 +33,9 @@
   let shareFile: File | null = null;
   let renderTimer: ReturnType<typeof setTimeout> | undefined;
   let renderSeq = 0;
-  let shareStatus = $state<"" | "working" | "downloaded" | "error">("");
+  let shareStatus = $state<"" | "working" | "downloaded" | "copied" | "error">(
+    "",
+  );
 
   function shareCardData() {
     const report = $rewindReport.jellyfinRewindReport;
@@ -92,9 +99,18 @@
     renderTimer = setTimeout(prepareShareFile, 300);
   }
 
-  async function onShareClick(event: Event) {
-    // keep the page's click-to-advance handler from firing
-    event.stopPropagation();
+  async function onShareTextClick() {
+    if (shareStatus === "working") return;
+    try {
+      const result = await shareOrCopyText(buildShareText(shareCardData()));
+      shareStatus = result === "copied" ? "copied" : "";
+    } catch (err) {
+      console.error(`Text sharing failed:`, err);
+      shareStatus = "error";
+    }
+  }
+
+  async function onShareClick() {
     if (shareStatus === "working") return;
     shareStatus = "working";
     try {
@@ -423,23 +439,34 @@
         </div>
       </div>
     {/if}
-    <div class="col-span-2 flex flex-col items-center mt-3">
-      <button
-        type="button"
-        class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white font-semibold bg-[#00A4DC] disabled:opacity-60"
-        disabled={shareStatus === "working"}
-        onclick={onShareClick}
-        ontouchstart={(e) => e.stopPropagation()}
-        ontouchend={(e) => e.stopPropagation()}
-      >
-        <ShareIcon />
-        <span>{shareStatus === "working" ? "Preparing…" : "Share"}</span>
-      </button>
+    <!-- data-no-advance: taps anywhere in here never change the slide -->
+    <div class="col-span-2 flex flex-col items-center mt-3" data-no-advance>
+      <div class="flex flex-row gap-2">
+        <button
+          type="button"
+          class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white font-semibold bg-[#00A4DC] disabled:opacity-60"
+          disabled={shareStatus === "working"}
+          onclick={onShareClick}
+        >
+          <ShareIcon />
+          <span>{shareStatus === "working" ? "Preparing…" : "Share image"}</span>
+        </button>
+        <button
+          type="button"
+          class="flex flex-row items-center gap-2 px-4 py-2 rounded-md text-white font-semibold border border-[#00A4DC] disabled:opacity-60"
+          disabled={shareStatus === "working"}
+          onclick={onShareTextClick}
+        >
+          <span>Share text</span>
+        </button>
+      </div>
       {#if shareStatus === "downloaded"}
         <span class="text-xs text-gray-400 mt-1">Image saved. Send it from your
           downloads.</span>
+      {:else if shareStatus === "copied"}
+        <span class="text-xs text-gray-400 mt-1">Copied. Paste it into any chat.</span>
       {:else if shareStatus === "error"}
-        <span class="text-xs text-red-400 mt-1">Couldn't create the image.</span>
+        <span class="text-xs text-red-400 mt-1">Sharing didn't work.</span>
       {/if}
     </div>
   </div>

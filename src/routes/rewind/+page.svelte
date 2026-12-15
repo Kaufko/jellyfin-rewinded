@@ -156,12 +156,18 @@
   const SWIPE_MAX_TIME = 500; // maximum time for a swipe gesture
   const SWIPE_MAX_HORIZONTAL_DRIFT = 100; // maximum horizontal movement allowed
 
-  function isVolumeControlTarget(target: EventTarget | null): boolean {
-    return target instanceof Element && target.closest("#volumeToggle") !== null;
+  // Taps on controls (volume, buttons, links, inputs, or anything marked
+  // data-no-advance) must not change the slide. Checking the target here works
+  // in every browser, unlike relying on stopPropagation in child handlers.
+  function isControlTarget(target: EventTarget | null): boolean {
+    return target instanceof Element &&
+      target.closest(
+        "#volumeToggle, button, a, input, select, textarea, label, [data-no-advance]",
+      ) !== null;
   }
 
   function handleTouchStart(event: TouchEvent) {
-    if (isVolumeControlTarget(event.target)) return;
+    if (isControlTarget(event.target)) return;
     touchStartY = event.touches[0].clientY;
     touchStartX = event.touches[0].clientX;
     touchStartTime = Date.now();
@@ -173,7 +179,7 @@
   }
 
   function handleTouchEnd(event: TouchEvent) {
-    if (isVolumeControlTarget(event.target)) return;
+    if (isControlTarget(event.target)) return;
     const touchEndY = event.changedTouches[0].clientY;
     const touchEndX = event.changedTouches[0].clientX;
     const touchEndTime = Date.now();
@@ -199,7 +205,7 @@
   }
 
   function handleClick(event: MouseEvent) {
-    if (isVolumeControlTarget(event.target)) return;
+    if (isControlTarget(event.target)) return;
     if (event.clientY < window.innerHeight / 3) {
       prevFeature();
     } else {
@@ -208,7 +214,7 @@
   }
 
   function handleWheel(event: WheelEvent) {
-    if (isVolumeControlTarget(event.target)) return;
+    if (isControlTarget(event.target)) return;
     const now = Date.now();
     if (now - lastScrollTime < DEBOUNCE_DELAY) return;
     lastScrollTime = now;

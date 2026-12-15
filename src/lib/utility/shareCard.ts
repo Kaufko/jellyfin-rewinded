@@ -278,9 +278,73 @@ export async function shareOrDownload(file: File, text: string): Promise<ShareRe
   const a = document.createElement("a");
   a.href = url;
   a.download = file.name;
+  // the synthetic click must not reach the page's click-to-advance handler
+  a.addEventListener("click", (e) => e.stopPropagation());
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return "downloaded";
+}
+
+/** Plain-text version of the card, for sharing or pasting into a chat. */
+export function buildShareText(data: ShareCardData): string {
+  const lines = [`My Jellyfin Rewind ${data.year}`];
+  if (data.minutes) lines.push(`${data.minutes} minutes listened`);
+  if (data.topTrack) {
+    lines.push(
+      `Top track: ${data.topTrack.name}` +
+        (data.topTrack.artists ? ` by ${data.topTrack.artists}` : ""),
+    );
+  }
+  if (data.topArtist) lines.push(`Top artist: ${data.topArtist.name}`);
+  const stats = [
+    data.daysListened && `${data.daysListened} days`,
+    data.uniqueTracks && `${data.uniqueTracks} tracks`,
+    data.uniqueArtists && `${data.uniqueArtists} artists`,
+    data.uniqueAlbums && `${data.uniqueAlbums} albums`,
+  ].filter(Boolean);
+  if (stats.length) lines.push(stats.join(" · "));
+  return lines.join("\n");
+}
+
+export type TextShareResult = "shared" | "copied" | "cancelled";
+
+/**
+ * Shares text through the native share sheet when the browser has one, and
+ * otherwise copies it to the clipboard. The copy fallback also works on plain
+ * HTTP, where navigator.share and navigator.clipboard do not exist.
+ * Call it straight from a click handler, with no awaits before it.
+ */
+export async function shareOrCopyText(text: string): Promise<TextShareResult> {
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({ text });
+      return "shared";
+    } catch (err) {
+      if ((err as DOMException)?.name === "AbortError") return "cancelled";
+      console.warn("Native share failed, copying instead:", err);
+    }
+  }
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return "copied";
+    } catch (err) {
+      console.warn("Clipboard API failed, trying the fallback:", err);
+    }
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, text.length); // iOS Safari ignores select() alone
+  const ok = document.execCommand("copy");
+  ta.remove();
+  if (!ok) throw new Error("Could not copy the text");
+  return "copied";
 }
