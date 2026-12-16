@@ -1,1 +1,2 @@
 Bring user to his jellyfin over IFRAME to authenticate the code which will auto copy into his clipboard (add a button aswell if autocpy dont work)
+Check which user is offline importing and match ID, if id doesn't match reject the import (make it toggleable in the config)
