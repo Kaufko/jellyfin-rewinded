@@ -5,6 +5,7 @@ import {
   type FullRewindReport,
   type Genre,
   InformationSource,
+  type LightRewindReport,
   type OldAlbum,
   type OldArtist,
   type OldGenre,
@@ -22,15 +23,37 @@ import { logAndReturn } from "./logging.ts";
 import { version } from "$app/env";
 import { getCurrentWritableValue } from "./other.ts";
 
+export type RewindConversionContext = {
+  year: number;
+  playbackReportingAvailable: boolean;
+  oldReport?: FullRewindReport | LightRewindReport;
+  user: { id: string; name: string };
+  serverInfo: {
+    LocalAddress: string;
+    ServerName: string;
+    Version: string;
+    ProductName: string;
+    OperatingSystem: string;
+    Id: string;
+    StartupWizardCompleted: boolean;
+  } | null;
+  publicAddress: string;
+  commit?: string;
+};
+
 export async function processingResultToRewindReport(
   result: ProcessingResults,
+  context?: RewindConversionContext,
 ): Promise<Result<RewindReport>> {
-  const serverInfoResult = await Jellyfin.pingServer();
-  const serverInfo = serverInfoResult.success ? serverInfoResult.data : null;
+  let serverInfo = context?.serverInfo ?? null;
+  if (!context) {
+    const serverInfoResult = await Jellyfin.pingServer();
+    serverInfo = serverInfoResult.success ? serverInfoResult.data : null;
+  }
 
-  const $playbackReportingAvailable = await getCurrentWritableValue(
-    playbackReportingAvailable,
-  );
+  const $playbackReportingAvailable = context?.playbackReportingAvailable ??
+    await getCurrentWritableValue(playbackReportingAvailable);
+  const reportYear = context?.year ?? year;
 
   const cacheTrackToOldTrack = (
     [id, value]: [string, { data: Track; counters: PlaybackCounter }],
@@ -472,9 +495,9 @@ export async function processingResultToRewindReport(
     return forgottenFavoriteTracks;
   }
 
-  const userInfo = {
-    id: Jellyfin.user?.id!,
-    name: Jellyfin.user?.name!,
+  const userInfo = context?.user ?? {
+    id: Jellyfin.user?.id ?? "",
+    name: Jellyfin.user?.name ?? "",
   };
 
   const totalTracksLength = result.tracksCache.entries.reduce(
@@ -494,7 +517,7 @@ export async function processingResultToRewindReport(
   }>();
   for (const [, entry] of result.listensCache.entries) {
     const listen = entry.data;
-    if (listen.dateCreated.getFullYear() !== year) continue;
+    if (listen.dateCreated.getFullYear() !== reportYear) continue;
 
     const playCount = entry.counters.playbackReporting.fullPlays +
       entry.counters.playbackReporting.partialSkips;
@@ -560,11 +583,22 @@ export async function processingResultToRewindReport(
 
   const newReport: RewindReport = {
     jellyfinRewindReport: {
-      commit: version,
-      year: year,
+      commit: context?.commit ?? version,
+      year: reportYear,
       timestamp: new Date().toISOString(),
       user: userInfo,
-      server: { ...serverInfo!, PublicAddress: Jellyfin.baseurl! },
+      server: {
+        ...(serverInfo ?? {
+          LocalAddress: "",
+          ServerName: "",
+          Version: "",
+          ProductName: "",
+          OperatingSystem: "",
+          Id: "",
+          StartupWizardCompleted: false,
+        }),
+        PublicAddress: context?.publicAddress ?? Jellyfin.baseurl,
+      },
       type: "light",
       playbackReportAvailable: result.playbackCache.len > 0,
       playbackReportDataMissing: result.playbackCache.len === 0,
@@ -1040,15 +1074,10 @@ export async function processingResultToRewindReport(
       ).length === 12,
     },
   };
-  const $oldReport = await new Promise<FullRewindReport | undefined>((
-    resolve,
-    reject,
-  ) =>
-    oldReport.subscribe((value) => {
-      resolve(value);
-    })
-  );
-  console.log(`oldReport:`, oldReport);
+  const $oldReport = context?.oldReport ??
+    await new Promise<FullRewindReport | LightRewindReport | undefined>((resolve) =>
+      oldReport.subscribe((value) => resolve(value))
+    );
   if ($oldReport) {
     newReport.jellyfinRewindReport.featureDelta = getFeatureDelta(
       $oldReport,

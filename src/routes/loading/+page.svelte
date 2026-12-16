@@ -5,25 +5,21 @@
   import {
     downloadingProgress,
     generatingProgress,
-    oldReport,
     processingListensProgress,
     processingProgress,
-    processingResult,
     rewindReport,
     rewindReportSaveError,
     year,
   } from "$lib/globals";
-  import processing from "$lib/jellyfin/queries/local/processing";
-  import { processingResultToRewindReport } from "$lib/utility/convert";
   import JellyfinRewindLogo from "$lib/components/JellyfinRewindLogo.svelte";
   import jellyfin from "$lib/jellyfin";
-  import {
-    loadPreviousRewindReport,
-    saveRewindReport,
-  } from "$lib/utility/rewindReportStorage";
-  import type { JellyfinResponse_SystemInfoPublic } from "$lib/types";
+  import type {
+    JellyfinResponse_SystemInfoPublic,
+    RewindReport,
+  } from "$lib/types";
 
   let error: string | undefined = $state(undefined);
+  let loadingMessage = $state("Starting rewind generation");
 
   let serverInfo: JellyfinResponse_SystemInfoPublic | null = $state(null);
 
@@ -37,50 +33,95 @@
       return;
     }
 
-    console.log(`processing`);
-    processing().then(async (result) => {
-      if (result.success) {
-        processingResult.set(result.data);
-        if (!$oldReport) {
-          try {
-            const previousReport = await loadPreviousRewindReport(
-              year - 1,
-              jellyfin.header ?? "",
-            );
-            if (previousReport) oldReport.set(previousReport);
-          } catch (loadError) {
-            console.warn(
-              "Could not load last year's saved Rewind report:",
-              loadError,
-            );
-          }
+    console.log(`Generating rewind on the server`);
+    void (async () => {
+      try {
+        const response = await fetch("/api/rewind/generate", {
+          method: "POST",
+          headers: {
+            Authorization: jellyfin.header ?? "",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ year }),
+        });
+        if (!response.ok) {
+          const payload: unknown = await response.json();
+          const message =
+            payload &&
+            typeof payload === "object" &&
+            "error" in payload &&
+            typeof payload.error === "string"
+              ? payload.error
+              : `Server rewind generation failed (${response.status}).`;
+          throw new Error(message);
         }
-        const conversionResult = await processingResultToRewindReport(
-          $processingResult,
+        if (!response.body) {
+          throw new Error("The server did not provide generation updates.");
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let completedReport: RewindReport | undefined;
+
+        const handleRecord = (line: string) => {
+          if (!line.trim()) return;
+          const record: unknown = JSON.parse(line);
+          if (!record || typeof record !== "object" || !("type" in record)) {
+            throw new Error("The server returned an invalid generation update.");
+          }
+          if (
+            record.type === "status" &&
+            "message" in record &&
+            typeof record.message === "string"
+          ) {
+            loadingMessage = record.message;
+          } else if (
+            record.type === "error" &&
+            "error" in record &&
+            typeof record.error === "string"
+          ) {
+            throw new Error(record.error);
+          } else if (record.type === "complete" && "report" in record) {
+            const report = record.report;
+            if (
+              !report ||
+              typeof report !== "object" ||
+              !("jellyfinRewindReport" in report)
+            ) {
+              throw new Error("The server returned an invalid rewind report.");
+            }
+            completedReport = report as RewindReport;
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) handleRecord(line);
+        }
+        buffer += decoder.decode();
+        handleRecord(buffer);
+        if (!completedReport) {
+          throw new Error("Rewind generation ended without a report.");
+        }
+
+        rewindReport.set(
+          completedReport,
         );
-        if (conversionResult.success) {
-          rewindReport.set(conversionResult.data);
-          console.log(`$rewindReport:`, $rewindReport);
-          rewindReportSaveError.set(undefined);
-          try {
-            await saveRewindReport(
-              conversionResult.data.jellyfinRewindReport,
-              jellyfin.header ?? "",
-            );
-          } catch (saveError) {
-            const message = saveError instanceof Error
-              ? saveError.message
-              : "Could not save your Rewind report on the server.";
-            console.error("Could not save the Rewind report:", saveError);
-            rewindReportSaveError.set(message);
-          }
-        }
+        rewindReportSaveError.set(undefined);
         goto("/launch");
-      } else {
-        console.error("Failed to process", result.reason);
-        error = result.reason;
+      } catch (generationError) {
+        const message = generationError instanceof Error
+          ? generationError.message
+          : "Could not generate the rewind report.";
+        console.error("Failed to generate rewind report", generationError);
+        error = message;
       }
-    });
+    })();
 
     // give the user some feedback after waiting for a bit
     setTimeout(() => {
@@ -100,6 +141,10 @@
   <JellyfinRewindLogo />
 
   <div>
+    <p class="text-lg font-semibold" role="status" aria-live="polite">
+      {loadingMessage}
+    </p>
+
     <Loading progress={downloadingProgress} />
 
     <Loading progress={processingProgress} />

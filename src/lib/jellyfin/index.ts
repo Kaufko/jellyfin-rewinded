@@ -329,6 +329,12 @@ class Jellyfin {
   }
 
   async load() {
+    if (typeof localStorage === "undefined") {
+      return logAndReturn("load", {
+        success: false,
+        reason: "Local browser storage is unavailable.",
+      });
+    }
     const configured = await this.ensureServerUrl();
     if (!configured.success) {
       return logAndReturn("load", configured);

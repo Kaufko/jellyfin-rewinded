@@ -1,6 +1,6 @@
 <script lang="ts">
   import Chart from "chart.js/auto";
-  import { processingResult } from "$lib/globals";
+  import { processingResult, rewindReport } from "$lib/globals";
   import { onMount } from "svelte";
   import { indexOfMax, indexOfMin } from "$lib/utility/other";
   import { CounterSources, type FeatureProps } from "$lib/types";
@@ -52,18 +52,33 @@
   }
 
   onMount(() => {
-    const rawData = $processingResult.monthOfYear.entries;
-
-    rawData.forEach(([month, d]) => {
-      const i = parseInt(month);
-      duration[i] = Math.round(
-        d.counters[actualInformationSource].listenDuration / 60,
-      );
-      plays[i] = d.counters[actualInformationSource].fullPlays +
-        d.counters[actualInformationSource].partialSkips;
-      skips[i] = d.counters[actualInformationSource].fullSkips +
-        d.counters[actualInformationSource].partialSkips;
-    });
+    if ($processingResult) {
+      const rawData = $processingResult.monthOfYear.entries;
+      rawData.forEach(([month, d]) => {
+        const i = parseInt(month);
+        const source = actualInformationSource === CounterSources.JELLYFIN
+          ? "jellyfin"
+          : "playbackReporting";
+        duration[i] = Math.round(
+          d.counters[source].listenDuration / 60,
+        );
+        plays[i] = d.counters[source].fullPlays +
+          d.counters[source].partialSkips;
+        skips[i] = d.counters[source].fullSkips +
+          d.counters[source].partialSkips;
+      });
+    } else {
+      const report = $rewindReport?.jellyfinRewindReport;
+      if (report) {
+        for (
+          const [month, minutes] of Object.entries(
+            report.generalStats.totalPlaybackDurationByMonth,
+          )
+        ) {
+          duration[Number(month)] = Number(minutes);
+        }
+      }
+    }
 
     mostDuration = indexOfMax(duration);
     mostPlays = indexOfMax(plays);
