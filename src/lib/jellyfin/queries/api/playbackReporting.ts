@@ -11,6 +11,23 @@ export async function uploadOfflinePlaybackBatched(
 ) {
   console.info(`Importing offline playback to server`);
 
+  const userIds = [...new Set(offlinePlays.map((play) => play.UserId))];
+  const validationResponse = await fetch("/api/playback-reporting/offline-import", {
+    method: "POST",
+    headers: {
+      Authorization: jellyfin.header ?? "",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ userIds }),
+  });
+  if (!validationResponse.ok) {
+    throw new Error(
+      `Offline playback import rejected: ${
+        await getOfflineImportError(validationResponse)
+      }`,
+    );
+  }
+
   const batchSize = 100;
   for (
     let batchIndex = 0;
@@ -24,6 +41,14 @@ export async function uploadOfflinePlaybackBatched(
   }
 }
 
+async function getOfflineImportError(response: Response) {
+  const result: unknown = await response.json();
+  return result && typeof result === "object" && "error" in result &&
+      typeof result.error === "string"
+    ? result.error
+    : `Offline playback import failed (${response.status}).`;
+}
+
 async function uploadOfflinePlayback(offlinePlays: ListenQueryRow[]) {
   const response = await fetch("/api/playback-reporting/offline-import", {
     method: "POST",
@@ -34,11 +59,7 @@ async function uploadOfflinePlayback(offlinePlays: ListenQueryRow[]) {
     body: JSON.stringify({ plays: offlinePlays }),
   });
   if (!response.ok) {
-    const result: unknown = await response.json();
-    const message = result && typeof result === "object" && "error" in result &&
-        typeof result.error === "string"
-      ? result.error
-      : `Offline playback import failed (${response.status}).`;
+    const message = await getOfflineImportError(response);
     console.error(
       `Error while importing offline playback to server:`,
       message,

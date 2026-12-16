@@ -22,7 +22,7 @@ You can log into jellyfin rewinded using the quick connect button.
 ## Installation
 
 Grab `docker-compose.yml`, `rewind-features.json`, and `.env.example` from the repo. 
-Set the `PUBLIC_JELLYFIN_SERVER_URL` to a URL the user can access and `JELLYFIN_SERVER_URL` to the internal, if public isn't set the server will instead use the internal one. You can toggle features on and off in the rewind-features.json. 
+Set the `PUBLIC_JELLYFIN_SERVER_URL` to a URL the user can access and `JELLYFIN_SERVER_URL` to the internal, if public isn't set the server will instead use the internal one. You can toggle features on and off in `rewind-features.json`. The `requireOfflineImportUserIdMatch` setting defaults to `true` and rejects Finamp imports whose user ID does not match the signed-in Jellyfin user; set it to `false` to disable this check.
 Don't forget to set an API key, it is used instead of logging in with an admin account. 
 And then run the usual
 ```bash

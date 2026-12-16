@@ -105,7 +105,9 @@
 
             goto("/importLastYearsReport");
           } catch (err) {
-            importError = `Error while importing offline playback data. Please try again with a valid export file.`;
+            importError = err instanceof Error
+              ? err.message
+              : "Error while importing offline playback data.";
             console.error(
               `Error while importing offline playback data:`,
               err,

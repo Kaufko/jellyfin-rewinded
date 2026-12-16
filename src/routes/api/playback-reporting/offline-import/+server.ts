@@ -5,6 +5,7 @@ import {
   getAuthenticatedUser,
   JellyfinProxyError,
 } from "$lib/server/jellyfin";
+import { loadRewindFeatureConfig } from "$lib/server/rewindFeatureConfig";
 
 function sqlString(value: string) {
   // Escape single quotes by doubling them (SQL standard)
@@ -20,12 +21,53 @@ function validateSqlIdentifier(value: string, name: string) {
   return value;
 }
 
+async function validateOfflineImportUserIds(
+  userId: string,
+  userIds: unknown[],
+) {
+  const config = await loadRewindFeatureConfig();
+  if (!config.requireOfflineImportUserIdMatch) return;
+
+  if (
+    userIds.some((id) =>
+      typeof id !== "string" || id.trim().toLowerCase() !== userId.toLowerCase()
+    )
+  ) {
+    throw new JellyfinProxyError(
+      "The offline playback user ID does not match the signed-in Jellyfin user.",
+      403,
+    );
+  }
+}
+
 export const POST: RequestHandler = async ({ request }) => {
   try {
     const user = await getAuthenticatedUser(
       request.headers.get("authorization"),
     );
-    const body: unknown = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      throw new JellyfinProxyError(
+        "Offline playback request must contain valid JSON.",
+        400,
+      );
+    }
+    if (body && typeof body === "object" && "userIds" in body) {
+      if (
+        !Array.isArray(body.userIds) || body.userIds.length === 0 ||
+        body.userIds.length > 100
+      ) {
+        throw new JellyfinProxyError(
+          "Offline playback validation must include between 1 and 100 user IDs.",
+          400,
+        );
+      }
+      await validateOfflineImportUserIds(user.id, body.userIds);
+      return json({ valid: true });
+    }
+
     if (
       !body || typeof body !== "object" || !("plays" in body) ||
       !Array.isArray(body.plays) || body.plays.length === 0 ||
@@ -36,6 +78,16 @@ export const POST: RequestHandler = async ({ request }) => {
         400,
       );
     }
+
+    await validateOfflineImportUserIds(
+      user.id,
+      body.plays.map((rawPlay) =>
+        rawPlay && typeof rawPlay === "object" &&
+          "UserId" in rawPlay
+          ? rawPlay.UserId
+          : undefined
+      ),
+    );
 
     const plays = body.plays.map((rawPlay, index): ListenQueryRow => {
       if (!rawPlay || typeof rawPlay !== "object") {
@@ -81,7 +133,6 @@ export const POST: RequestHandler = async ({ request }) => {
         PlayDuration: playDuration,
       };
     });
-
     const values = plays.map((play) =>
       `(${sqlString(play.DateCreated.toISOString().slice(0, 19).replace("T", " ") + ".0000000")}, ${sqlString(user.id)}, ${sqlString(play.ItemId)}, 'Audio', ${sqlString(play.ItemName)}, 'OfflinePlay', ${sqlString(play.ClientName ?? "Finamp")}, ${sqlString(play.DeviceName)}, ${play.PlayDuration})`
     ).join(",");
@@ -117,7 +168,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
     return json({ message: result.message });
   } catch (error) {
-    const status = error instanceof JellyfinProxyError ? error.status : 502;
+    const status = error instanceof JellyfinProxyError ? error.status : 500;
     const message = error instanceof Error
       ? error.message
       : "Offline playback import failed.";

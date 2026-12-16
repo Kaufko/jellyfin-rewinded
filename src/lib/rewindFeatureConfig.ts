@@ -23,7 +23,9 @@ export const REWIND_FEATURE_IDS = [
 ] as const;
 
 export type RewindFeatureId = typeof REWIND_FEATURE_IDS[number];
-export type RewindFeatureConfig = Record<RewindFeatureId, boolean>;
+export type RewindFeatureConfig = Record<RewindFeatureId, boolean> & {
+  requireOfflineImportUserIdMatch: boolean;
+};
 
 const ALWAYS_AVAILABLE_FEATURE_IDS: RewindFeatureId[] = [
   "intro",
@@ -55,7 +57,8 @@ export function parseRewindFeatureConfig(
   }
 
   const unknownFeature = Object.keys(value).find((key) =>
-    !REWIND_FEATURE_IDS.some((featureId) => featureId === key)
+    !REWIND_FEATURE_IDS.some((featureId) => featureId === key) &&
+    key !== "requireOfflineImportUserIdMatch"
   );
   if (unknownFeature) {
     throw new Error(`Unknown rewind feature "${unknownFeature}".`);
@@ -70,6 +73,15 @@ export function parseRewindFeatureConfig(
     }
     return enabled;
   };
+  const requireOfflineImportUserIdMatch =
+    "requireOfflineImportUserIdMatch" in value
+      ? value.requireOfflineImportUserIdMatch
+      : true;
+  if (typeof requireOfflineImportUserIdMatch !== "boolean") {
+    throw new Error(
+      'rewind-features.json must set "requireOfflineImportUserIdMatch" to true or false.',
+    );
+  }
 
   const config: RewindFeatureConfig = {
     intro: readEnabled("intro"),
@@ -93,6 +105,7 @@ export function parseRewindFeatureConfig(
     mostSkippedTracks: readEnabled("mostSkippedTracks"),
     summary: readEnabled("summary"),
     outro: readEnabled("outro"),
+    requireOfflineImportUserIdMatch,
   };
 
   if (!ALWAYS_AVAILABLE_FEATURE_IDS.some((featureId) => config[featureId])) {

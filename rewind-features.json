@@ -19,5 +19,6 @@
   "leastSkippedTracks": false,
   "mostSkippedTracks": false,
   "summary": true,
-  "outro": true
+  "outro": true,
+  "requireOfflineImportUserIdMatch": true
 }
