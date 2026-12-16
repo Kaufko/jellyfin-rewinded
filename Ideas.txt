@@ -1,0 +1,1 @@
+Bring user to his jellyfin over IFRAME to authenticate the code which will auto copy into his clipboard (add a button aswell if autocpy dont work)
