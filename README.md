@@ -15,70 +15,19 @@ Rewinded is designed for a dedicated Jellyfin server rather than as a global, mu
 | Report history | Download and keep reports yourself | Reports are saved on the server per user and year; the previous year's report loads automatically |
 | Server credentials | Connect directly from the browser | A private server-side API key is used for Playback Reporting and Quick Connect operations; it is never sent to the browser |
 
-### Quick Connect and external authentication
+### Passwordles login (OIDC | SAML)
 
-Quick Connect lets you authorize Rewinded from a Jellyfin client where you are
-already signed in. If your Jellyfin sign-in uses an OIDC or SAML-based
-authentication provider, you can authenticate through that existing Jellyfin
-flow and then approve Rewinded's Quick Connect code. Rewinded does not implement
-OIDC or SAML itself; Quick Connect bridges it to the authenticated Jellyfin
-session. Quick Connect must be enabled on the Jellyfin server.
+You can log into jellyfin rewinded using the quick connect button.
 
-## Self-hosting
+## Installation
 
-A self-hosted instance is configured with runtime environment variables, so the
-same prebuilt image can be used with different Jellyfin servers. Set
-`JELLYFIN_SERVER_URL` to the URL the app container uses to reach Jellyfin.
-Users sign in with their own accounts; they do not need to be Jellyfin
-administrators to access their libraries.
-
-The app also shows links to Jellyfin in the user's browser. Set
-`PUBLIC_JELLYFIN_SERVER_URL` to the URL reachable from users' browsers. If it is
-omitted, the app uses `JELLYFIN_SERVER_URL` for those links, so that value must
-also be browser-reachable. For example, `JELLYFIN_SERVER_URL` can be
-`http://host.docker.internal:8096` for container-to-host traffic while
-`PUBLIC_JELLYFIN_SERVER_URL` is `http://10.10.10.32:8096` for browser access.
-Do not use `host.docker.internal` as the public URL unless it resolves from
-every user's browser.
-
-Set `JELLYFIN_API_KEY`, `JELLYFIN_SERVER_URL`, and, when needed,
-`PUBLIC_JELLYFIN_SERVER_URL` in `.env`. These are read at runtime; changing them
-does not require rebuilding the image. To build and run locally:
-
-```sh
-docker compose up --build
+Grab `docker-compose.yml`, `rewind-features.json`, and `.env.example` from the repo. 
+Set the `PUBLIC_JELLYFIN_SERVER_URL` to a URL the user can access and `JELLYFIN_SERVER_URL` to the internal, if public isn't set the server will instead use the internal one. You can toggle features on and off in the rewind-features.json. 
+Don't forget to set an API key, it is used instead of logging in with an admin account. 
+And then run the usual
+```bash
+docker compose pull && docker compose up -d
 ```
-
-Set `ORIGIN` to the exact browser-facing origin when deploying behind a reverse
-proxy or when the public URL differs from the request host seen by the app. For
-example, use `ORIGIN=http://10.0.0.64:15980` for that HTTP address, or the
-public HTTPS URL when TLS is terminated by a reverse proxy. The Docker Compose
-file passes `ORIGIN` through to SvelteKit's Node server for CSRF validation.
-
-The GitHub Actions workflow builds and publishes `ghcr.io/kaufko/jellyfin-rewinded`
-for `linux/amd64` and `linux/arm64` when changes reach `main`, and publishes
-versioned images for matching version tags. You can also start a build manually
-from the repository's **Actions → Build Docker Image → Run workflow** page. To
-run the published image instead of building locally:
-
-```sh
-docker compose pull
-docker compose up -d
-```
-
-To test the image directly, build it and pass the runtime settings to the
-container:
-
-```sh
-docker build -t jellyfin-rewinded .
-docker run --rm -p 15980:3000 --env-file .env jellyfin-rewinded
-```
-
-Slide visibility is controlled by `rewind-features.json` beside the Compose
-file. Edit its boolean values and refresh the report to apply changes. The
-skipped-track slides are disabled by default; set `leastSkippedTracks` or
-`mostSkippedTracks` to `true` to enable either one. Custom Compose deployments
-should mount this file at `/app/rewind-features.json`.
 
 ## Saved reports and privacy
 
