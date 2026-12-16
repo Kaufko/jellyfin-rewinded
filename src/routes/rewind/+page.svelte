@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
+  import jellyfin from "$lib/jellyfin";
   import type { PageProps } from "./$types";
   import { processingResult, rewindReport } from "$lib/globals";
   import type { RewindFeatureId } from "$lib/rewindFeatureConfig";
@@ -29,6 +30,7 @@
   import { loadAudio } from "$lib/utility/jellyfin-helper";
   import JellyfinSourceDisclaimer from "./features/JellyfinSourceDisclaimer.svelte";
   import MonthlyHighlight from "./features/MonthlyHighlight.svelte";
+  import { onMount } from "svelte";
 
   let { data }: PageProps = $props();
 
@@ -362,10 +364,29 @@
   }
 
   let musicVolume = $state(0.5);
+  let volumeStorageKey: string | undefined;
+
+  onMount(() => {
+    if (!jellyfin.userId) return;
+
+    volumeStorageKey = `jellyfin-rewind-volume:${jellyfin.userId}`;
+    const storedVolume = localStorage.getItem(volumeStorageKey);
+    if (storedVolume === null) return;
+
+    const parsedVolume = Number(storedVolume);
+    if (
+      Number.isFinite(parsedVolume) && parsedVolume >= 0 && parsedVolume <= 1
+    ) {
+      setMusicVolume(parsedVolume);
+    }
+  });
 
   function setMusicVolume(volume: number) {
     const previousVolume = musicVolume;
     musicVolume = Math.max(0, Math.min(1, volume));
+    if (volumeStorageKey) {
+      localStorage.setItem(volumeStorageKey, String(musicVolume));
+    }
 
     const players = [
       document.querySelector<HTMLAudioElement>(`#audio-player-1`),

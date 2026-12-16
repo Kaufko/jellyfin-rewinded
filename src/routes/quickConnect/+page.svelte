@@ -19,6 +19,7 @@
 
   let error = $state("");
   let quickConnectCode = $state("");
+  let copyStatus = $state("");
   let connecting = $state(false);
   let waitingForAuthorization = $state(false);
   let pollTimer: ReturnType<typeof setInterval> | undefined;
@@ -44,6 +45,20 @@
     }
   }
 
+  async function copyQuickConnectCode() {
+    try {
+      if (!navigator.clipboard) {
+        throw new Error("Clipboard access is unavailable in this browser.");
+      }
+      await navigator.clipboard.writeText(quickConnectCode);
+      copyStatus = "Code copied to clipboard.";
+    } catch (caughtError) {
+      copyStatus = caughtError instanceof Error
+        ? `Could not copy automatically: ${caughtError.message}`
+        : "Could not copy automatically. Use the Copy code button.";
+    }
+  }
+
   async function proceed() {
     playbackReportingInspectionResult.set(
       await checkPlaybackReportingSetup(),
@@ -61,13 +76,18 @@
 
   async function startQuickConnect() {
     stopPolling();
+    const jellyfinWindow = window.open("about:blank", "_blank");
+    if (jellyfinWindow) jellyfinWindow.opener = null;
+    let jellyfinTabOpened = false;
     connecting = true;
     waitingForAuthorization = false;
     quickConnectCode = "";
+    copyStatus = "";
     error = "";
 
     const connection = await jellyfin.connect();
     if (!connection.success) {
+      jellyfinWindow?.close();
       error = connection.reason;
       connecting = false;
       return;
@@ -112,8 +132,14 @@
       quickConnectCode = request.Code;
       waitingForAuthorization = true;
       connecting = false;
+      await copyQuickConnectCode();
+      if (jellyfinWindow && !jellyfinWindow.closed) {
+        jellyfinWindow.location.href = `${jellyfin.baseurl}/web/#/quickconnect`;
+        jellyfinTabOpened = true;
+      }
       pollForAuthorization(request.Secret);
     } catch (caughtError) {
+      if (!jellyfinTabOpened) jellyfinWindow?.close();
       error =
         caughtError instanceof Error
           ? caughtError.message
@@ -186,13 +212,13 @@
   }
 </script>
 
-<div class="mx-auto flex max-w-xl flex-col items-center gap-6 p-6 text-center">
+<div class="mx-auto flex max-w-5xl flex-col items-center gap-6 p-6 text-center">
   <JellyfinRewindLogo />
 
   <h1 class="mt-4 text-3xl font-semibold">Quick Login</h1>
   <p class="max-w-md text-gray-600 dark:text-gray-400">
-    Approve the code on an already signed-in Jellyfin device connected to
-    {jellyfin.baseurl}.
+    Approve the code in Jellyfin at
+    <span class="font-mono">{jellyfin.baseurl}</span>.
   </p>
 
   {#if !waitingForAuthorization}
@@ -206,13 +232,34 @@
       </button>
     </div>
   {:else}
-    <div class="flex flex-col items-center gap-4">
-      <p class="text-lg font-medium">Enter this code in Jellyfin:</p>
-      <div
-        class="rounded-2xl border-2 border-[#00A4DC] px-8 py-5 font-mono text-5xl font-bold tracking-[0.35em]"
-      >
-        {quickConnectCode}
+    <div class="flex w-full flex-col items-center gap-4">
+      <div class="flex flex-col items-center gap-3">
+        <p class="text-lg font-medium">Enter this code in Jellyfin:</p>
+        <div
+          class="rounded-2xl border-2 border-[#00A4DC] px-8 py-5 font-mono text-5xl font-bold tracking-[0.35em]"
+        >
+          {quickConnectCode}
+        </div>
+        <button
+          class="rounded-xl bg-[#00A4DC] px-5 py-2 font-semibold text-white hover:bg-[#0085B2]"
+          onclick={copyQuickConnectCode}
+        >
+          Copy code
+        </button>
+        {#if copyStatus}
+          <p class="text-sm text-gray-600 dark:text-gray-400" aria-live="polite">
+            {copyStatus}
+          </p>
+        {/if}
       </div>
+      <a
+        class="text-[#00A4DC] underline hover:text-[#0085B2]"
+        href={`${jellyfin.baseurl}/web/#/quickconnect`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Open Jellyfin in a new tab
+      </a>
       <p class="text-sm text-gray-500 dark:text-gray-400">
         Waiting for approval...
       </p>
